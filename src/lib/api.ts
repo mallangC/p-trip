@@ -11,6 +11,14 @@ function addIds(days: DaySchedule[]): DaySchedule[] {
   }));
 }
 
+export interface ActivityToChange {
+  day: number;
+  index: number;
+  category: string;
+  time: string;
+  currentPlace: string;
+}
+
 export async function generateSchedule(options: TripOptions): Promise<DaySchedule[]> {
   const { data, error } = await supabase.functions.invoke('generate-schedule', {
     body: options,
@@ -21,11 +29,11 @@ export async function generateSchedule(options: TripOptions): Promise<DaySchedul
 
 export async function updateSchedule(
   currentSchedule: DaySchedule[],
-  daysToChange: number[],
+  activitiesToChange: ActivityToChange[],
   options: TripOptions
 ): Promise<DaySchedule[]> {
   const { data, error } = await supabase.functions.invoke('update-schedule', {
-    body: { currentSchedule, daysToChange, options },
+    body: { currentSchedule, activitiesToChange, options },
   });
   if (error) throw new Error(error.message);
   return addIds(data.days);

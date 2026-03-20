@@ -5,9 +5,9 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import type { TripOptions, DaySchedule, Activity } from '@/lib/types';
 import { getDestination, CATEGORY_ICONS } from '@/lib/mockData';
-import { generateSchedule, updateSchedule } from '@/lib/api';
+import { generateSchedule, updateSchedule, type ActivityToChange } from '@/lib/api';
 
-const AGODA_CID = 'YOUR_AGODA_CID';
+
 
 function ensureIds(days: DaySchedule[]): DaySchedule[] {
   return days.map((d) => ({
@@ -48,7 +48,10 @@ function ActivityRow({
   activity: Activity; checked: boolean; onToggle: () => void;
 }) {
   const isAccommodation = activity.category === 'accommodation';
-  const agodaUrl = `https://www.agoda.com/search?q=${encodeURIComponent(activity.place)}&cid=${AGODA_CID}`;
+  const checkIn = new Date(); checkIn.setDate(checkIn.getDate() + 1);
+  const checkOut = new Date(); checkOut.setDate(checkOut.getDate() + 2);
+  const fmt = (d: Date) => d.toISOString().slice(0, 10);
+  const agodaUrl = `https://kr.trip.com/hotels/list?searchWord=${encodeURIComponent(activity.place)}&searchType=H&checkin=${fmt(checkIn)}&checkout=${fmt(checkOut)}&crn=1&adult=2&curr=KRW&locale=ko-KR&allianceid=7978391&sid=301201587`;
 
   return (
     <tr
@@ -82,9 +85,9 @@ function ActivityRow({
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
-            className="inline-flex items-center gap-1 mt-2 px-3 py-1 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold rounded-full transition-colors"
+            className="inline-flex items-center gap-1 mt-2 px-3 py-1 bg-blue-500 hover:bg-blue-600 text-white text-xs font-bold rounded-full transition-colors"
           >
-            🏨 아고다에서 찾기
+            🏨 트립닷컴에서 찾기
           </a>
         )}
       </td>
@@ -253,16 +256,21 @@ export default function ScheduleContent() {
   const handleChangeSchedule = async () => {
     setIsLoading(true);
 
-    // 선택된 날 + 개별 일정이 속한 날 합산
-    const affectedDays = new Set([
-      ...selectedDays,
-      ...schedule
-        .filter((d) => d.activities.some((a) => selectedActivities.has(a.id)))
-        .map((d) => d.day),
-    ]);
+    // 교체할 활동 목록 (날짜, 인덱스, 카테고리 포함)
+    const activitiesToChange: ActivityToChange[] = schedule.flatMap((d) => {
+      if (selectedDays.has(d.day)) {
+        return d.activities.map((a, idx) => ({
+          day: d.day, index: idx, category: a.category, time: a.time, currentPlace: a.place,
+        }));
+      }
+      return d.activities
+        .map((a, idx) => ({ day: d.day, index: idx, category: a.category, time: a.time, currentPlace: a.place, selected: selectedActivities.has(a.id) }))
+        .filter((x) => x.selected)
+        .map(({ selected: _, ...rest }) => rest);
+    });
 
     try {
-      const updatedDays = await updateSchedule(schedule, [...affectedDays], options);
+      const updatedDays = await updateSchedule(schedule, activitiesToChange, options);
       setSchedule(ensureIds(updatedDays));
       setSelectedDays(new Set());
       setSelectedActivities(new Set());
